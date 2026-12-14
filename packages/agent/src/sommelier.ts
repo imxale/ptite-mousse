@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { BeerDetails, Catalogue } from "@ptite-mousse/db";
 import { z } from "zod";
+import { toPlainText } from "./plain-text.ts";
 import { SYSTEM_PROMPT } from "./prompt.ts";
 import { executeTool, TOOLS } from "./tools.ts";
 
@@ -162,7 +163,8 @@ export async function runSommelierTurn(
   const byId = new Map(found.map((b) => [b.id, b]));
   return {
     ...base,
-    reply: answer.reply,
+    // Texte brut pour l'affichage et la lecture à voix haute (l'historique garde la réponse d'origine).
+    reply: toPlainText(answer.reply),
     language: normalizeLanguage(answer.language),
     beers: ids.flatMap((id) => byId.get(id) ?? []),
     rejectedBeerIds: ids.filter((id) => !byId.has(id)),

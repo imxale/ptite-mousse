@@ -158,6 +158,12 @@ describe("runSommelierTurn", () => {
     expect(result.language).toBe("en");
   });
 
+  it("renvoie une réponse sans Markdown", async () => {
+    const api = scripted(message([json("Essayez la **Vent d'Ouest** :\n- amère\n- résineuse", [IPA_ID])], "end_turn"));
+    const result = await runSommelierTurn([], "?", { createMessage: api.createMessage, catalogue: fakeCatalogue });
+    expect(result.reply).toBe("Essayez la Vent d'Ouest :\n• amère\n• résineuse");
+  });
+
   it("garde le texte brut si la réponse finale n'est pas du JSON", async () => {
     const api = scripted(message([text("Bonjour !")], "end_turn"));
     const result = await runSommelierTurn([], "Salut", { createMessage: api.createMessage, catalogue: fakeCatalogue });

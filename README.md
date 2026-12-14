@@ -162,6 +162,9 @@ Premières séries sur Groq (`gpt-oss-120b`, effort `low`) :
 | Sortie parfois mal formée (la réflexion déborde dans la réponse) | nouvel essai automatique sur cette erreur |
 | Un identifiant de bière recopié en abrégé (`58f86139-7cc3-4c5b-a-...`) : fiche perdue | identifiants lisibles (`pause-douce`) au lieu des UUID |
 | Réponse en français à une question en anglais | champ `language` à remplir avant `reply` dans le format de réponse |
+| Gras et listes Markdown affichés tels quels, et astérisques lus à voix haute | nettoyage de la réponse côté serveur, consigne « texte simple » |
+| « Allô » dicté transcrit en suédois, puis traité comme une question hors sujet | langue du téléphone transmise à Whisper ; consigne propre aux salutations |
+| « Rien ne correspond » quand aucune bière ne remplit tous les critères | règle : recommander la plus proche en expliquant l'écart |
 
 Résultat : 18/20 avant la correction de langue, puis 3/3 sur le cas anglais. La série
 complète de contrôle a été interrompue par le quota quotidien : elle reste à relancer.

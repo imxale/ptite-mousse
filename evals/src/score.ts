@@ -23,6 +23,10 @@ export function scoreTurn(c: EvalCase, turn: TurnResult): Check[] {
     { name: "3 bières au plus", pass: turn.beers.length <= 3 },
     { name: "réponse non vide", pass: turn.reply.trim().length > 0 },
     { name: "pas de refus", pass: turn.stopReason !== "refusal" },
+    {
+      name: "pas de Markdown dans la réponse",
+      pass: !/\*\*|__|^#{1,6}\s|^\s*[-*]\s/m.test(turn.reply),
+    },
   ];
 
   const e = c.expect;

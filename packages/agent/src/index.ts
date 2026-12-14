@@ -4,6 +4,7 @@ import { DEFAULT_MODEL, type CreateMessage } from "./sommelier.ts";
 
 export * from "./sommelier.ts";
 export { SYSTEM_PROMPT } from "./prompt.ts";
+export { toPlainText } from "./plain-text.ts";
 export { TOOLS, executeTool } from "./tools.ts";
 export { createGroqCaller, DEFAULT_GROQ_MODEL } from "./groq.ts";
 
