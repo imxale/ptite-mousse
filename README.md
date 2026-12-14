@@ -91,6 +91,11 @@ pnpm dev            # API sur :3001 et front sur :5173
 
 Puis ouvrir http://localhost:5173.
 
+**Explorer la base** : `pnpm db:studio` lance Drizzle Studio, puis ouvrir
+https://local.drizzle.studio. On y parcourt et modifie les tables (bières, brasseries,
+conversations…) avec les noms du schéma Drizzle. L'interface est servie par le site de Drizzle,
+mais les données ne transitent qu'entre le navigateur et la base locale.
+
 **Sur un téléphone** (même Wi-Fi que l'ordinateur) : `pnpm dev:phone`, puis ouvrir sur le
 téléphone l'adresse « Network » affichée par Vite (`https://192.168.x.x:5173`). Le certificat
 est auto-signé : accepter l'avertissement une fois. Le HTTPS est nécessaire pour la dictée au

@@ -11,6 +11,7 @@
     "db:generate": "pnpm --filter @ptite-mousse/db generate",
     "db:migrate": "pnpm --filter @ptite-mousse/db migrate",
     "db:seed": "pnpm --filter @ptite-mousse/db seed",
+    "db:studio": "pnpm --filter @ptite-mousse/db studio",
     "dev:api": "pnpm --filter @ptite-mousse/api dev",
     "dev:web": "pnpm --filter @ptite-mousse/web dev",
     "dev": "pnpm --parallel --filter @ptite-mousse/api --filter @ptite-mousse/web dev",
