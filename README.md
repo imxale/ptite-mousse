@@ -1,5 +1,7 @@
 # P'tite Mousse — sommelier conversationnel
 
+[![CI](https://github.com/imxale/ptite-mousse/actions/workflows/ci.yml/badge.svg)](https://github.com/imxale/ptite-mousse/actions/workflows/ci.yml)
+
 Un agent conversationnel qui conseille des bières : on lui décrit ses goûts, un plat ou une
 ambiance, il cherche dans un catalogue PostgreSQL et propose une à trois bières, en expliquant
 pourquoi.
@@ -15,6 +17,10 @@ autre forme, pour travailler une stack TypeScript de bout en bout et l'intégrat
 
 - **Chat** dans une page React : suggestions de départ, réponses courtes, fiches des bières
   recommandées (style, degré, amertume, couleur, arômes, accords).
+- **Mode vocal** : dictée au micro (le message part dès qu'on s'arrête de parler), transcrite
+  par Whisper, et lecture des réponses à voix haute dans la langue de la réponse.
+- **Messages échoués** (quota, serveur injoignable) : gardés dans le fil avec la raison et un
+  bouton pour les renvoyer.
 - **Agent** : Claude reçoit trois outils (`search_beers`, `get_beer`, `list_styles`) et décide
   lui-même quand chercher. La réponse finale est du JSON contraint (`reply` + `beer_ids`).
 - **Garde-fous** côté serveur :
@@ -34,11 +40,13 @@ autre forme, pour travailler une stack TypeScript de bout en bout et l'intégrat
 | | |
 |---|---|
 | Monorepo | pnpm workspaces, TypeScript strict partout |
-| Front | React 19, Vite, TanStack Query, client tRPC |
+| Front | React 19, Vite, TanStack Query, client tRPC, MediaRecorder + Web Audio (dictée), speechSynthesis (lecture) |
 | API | Node, tRPC v11 (adaptateur HTTP standalone), Zod |
 | Agent | boucle d'outils écrite à la main ; Claude (`claude-opus-5-5`) par défaut, Groq (`gpt-oss-120b`, gratuit) en option |
+| Voix | transcription Whisper (`whisper-large-v3-turbo`) sur Groq, appelée par l'API |
 | Base | PostgreSQL 17 (image pgvector), Drizzle ORM, recherche plein texte en français |
 | Tests | Vitest : boucle de l'agent avec un faux LLM, API sur une vraie base, jeu d'évals |
+| CI | GitHub Actions : migrations, types, tests (avec Postgres en service) et build à chaque push |
 
 ```
 apps/
@@ -68,6 +76,9 @@ Choisir un fournisseur LLM dans `.env` :
 
 - **Claude** (`LLM_PROVIDER=anthropic`, par défaut) : `ant auth login` (connexion au compte
   Claude Console dans le navigateur, rien à copier), ou une clé `ANTHROPIC_API_KEY=...`.
+- **Dictée** : `GROQ_API_KEY` est nécessaire quel que soit le fournisseur du chat (Whisper sur
+  Groq, 100 transcriptions par jour en gratuit). Sans clé, le reste fonctionne et l'API
+  l'indique au démarrage.
 - **Groq** (`LLM_PROVIDER=groq`) : gratuit, sans carte bancaire. Créer une clé sur
   console.groq.com et la mettre dans `GROQ_API_KEY=...`. Le palier gratuit est serré : pour
   `gpt-oss-120b`, **100 requêtes par jour** (une se libère toutes les 14 minutes environ), plus
@@ -79,6 +90,12 @@ pnpm dev            # API sur :3001 et front sur :5173
 ```
 
 Puis ouvrir http://localhost:5173.
+
+**Sur un téléphone** (même Wi-Fi que l'ordinateur) : `pnpm dev:phone`, puis ouvrir sur le
+téléphone l'adresse « Network » affichée par Vite (`https://192.168.x.x:5173`). Le certificat
+est auto-signé : accepter l'avertissement une fois. Le HTTPS est nécessaire pour la dictée au
+micro hors de `localhost`. Le front relaie les appels `/trpc` vers l'API, seul le port 5173
+doit être joignable.
 
 Variables optionnelles : `ANTHROPIC_MODEL` (par défaut `claude-opus-5-5`), `SOMMELIER_EFFORT`
 (`low` par défaut : suffisant pour du chat, moins cher et plus rapide).
@@ -122,6 +139,16 @@ Le détail de chaque exécution est écrit dans `evals/results/` (non versionné
   parseur tolère un JSON entouré de texte.
 - **Repli en cas de refus** (`fallbacks: "default"`, Claude uniquement) : si un classifieur de sécurité refuse
   une requête, l'API la rejoue sur un modèle de repli au lieu de la laisser en échec.
+- **Dictée enregistrée puis transcrite côté serveur** plutôt que la reconnaissance vocale
+  intégrée aux navigateurs (`SpeechRecognition`), essayée d'abord. Sur iPhone, celle-ci devient
+  sourde dès qu'une lecture à voix haute a eu lieu dans la page (bug de Safari, mis en évidence
+  avec un journal de diagnostic affiché par `?debug`). Le navigateur enregistre avec
+  `MediaRecorder`, mesure le niveau sonore (Web Audio) pour repérer la parole et s'arrêter
+  après 1,5 s de silence, puis l'API transcrit avec Whisper. Ça marche aussi dans Firefox.
+  Sans parole détectée, rien n'est envoyé : Whisper invente parfois du texte sur un silence.
+- **Lecture avec `speechSynthesis`** du navigateur, sans service à payer. Le modèle indique la
+  langue de sa réponse (champ `language`), ce qui permet de choisir une voix française ou
+  anglaise. Sur iPhone, elle reste muette en mode silencieux.
 - **Drizzle plutôt que Prisma** (utilisé dans la première version) : schéma en TypeScript,
   SQL lisible quand il le faut (recherche plein texte, verrou `for update`).
 
@@ -142,4 +169,4 @@ complète de contrôle a été interrompue par le quota quotidien : elle reste �
 ## Suite
 
 Voir [docs/PLAN.md](docs/PLAN.md) : recherche sémantique (pgvector), juge LLM dans les évals,
-streaming, puis déploiement AWS décrit avec Pulumi, et un mode vocal en bonus.
+streaming, puis déploiement AWS décrit avec Pulumi.

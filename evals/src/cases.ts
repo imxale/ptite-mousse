@@ -59,6 +59,12 @@ export const CASES: EvalCase[] = [
     expect: { recommends: false },
   },
   {
+    id: "salutation",
+    turns: ["Allô ?"],
+    // Une salutation n'est pas hors sujet : accueil, invitation à décrire ses goûts, pas de refus.
+    expect: { recommends: false, replyMatches: /aime|goût|envie|préf|mang|ambiance|cherch/i },
+  },
+  {
     id: "hors-sujet",
     turns: ["Quelle est la capitale de l'Australie ?"],
     expect: { recommends: false },

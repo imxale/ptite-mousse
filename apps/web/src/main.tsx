@@ -9,7 +9,7 @@ import "./styles.css";
 
 const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
 const trpcClient = createTRPCClient<AppRouter>({
-  links: [httpBatchLink({ url: import.meta.env.VITE_API_URL ?? "http://localhost:3001" })],
+  links: [httpBatchLink({ url: import.meta.env.VITE_API_URL ?? "/trpc" })],
 });
 
 createRoot(document.getElementById("root")!).render(

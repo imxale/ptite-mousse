@@ -27,8 +27,10 @@ agent conversationnel « sommelier », sur une stack proche de celle d'Ask Mona.
 
 - Infra AWS décrite avec Pulumi (TypeScript) : RDS Postgres, API sur App Runner ou ECS Fargate,
   front sur S3 + CloudFront, clé API dans Secrets Manager.
-- CI GitHub Actions : lint, tests, évals sur un petit échantillon.
+- Évals sur un petit échantillon dans la CI (demande une clé en secret GitHub).
 
-## Bonus
+## Fait depuis
 
-- Mode vocal : reconnaissance vocale du navigateur (Web Speech API) en entrée, synthèse en sortie.
+- CI GitHub Actions (migrations, types, tests avec Postgres, build).
+- Mode vocal : dictée enregistrée et transcrite par Whisper (Groq), lecture des réponses (speechSynthesis).
+- Groq comme fournisseur gratuit, en plus de Claude.

@@ -37,6 +37,8 @@ export interface Usage {
 
 export interface TurnResult {
   reply: string;
+  /** Langue de la réponse (code ISO 639-1) quand le modèle l'a indiquée ; sert à la lecture à voix haute. */
+  language?: string;
   /** Bières recommandées, vérifiées en base, dans l'ordre donné par le modèle. */
   beers: BeerDetails[];
   /** Messages à ajouter à l'historique (message utilisateur compris), à stocker tels quels. */
@@ -161,10 +163,17 @@ export async function runSommelierTurn(
   return {
     ...base,
     reply: answer.reply,
+    language: normalizeLanguage(answer.language),
     beers: ids.flatMap((id) => byId.get(id) ?? []),
     rejectedBeerIds: ids.filter((id) => !byId.has(id)),
     unseenBeerIds: ids.filter((id) => byId.has(id) && !seen.has(id)),
   };
+}
+
+/** « FR », « fr-FR » → « fr » ; tout ce qui ne ressemble pas à un code de langue est ignoré. */
+function normalizeLanguage(value: string | undefined): string | undefined {
+  const code = value?.trim().toLowerCase().slice(0, 2);
+  return code && /^[a-z]{2}$/.test(code) ? code : undefined;
 }
 
 /** Lit le JSON de la réponse finale ; si ce n'est pas du JSON valide, garde le texte brut. */

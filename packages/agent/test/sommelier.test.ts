@@ -152,6 +152,12 @@ describe("runSommelierTurn", () => {
     expect(result.reply).toMatch(/bière/);
   });
 
+  it("renvoie la langue indiquée par le modèle, normalisée", async () => {
+    const api = scripted(message([text(JSON.stringify({ language: "EN-us", reply: "Try this.", beer_ids: [] }))], "end_turn"));
+    const result = await runSommelierTurn([], "Hi", { createMessage: api.createMessage, catalogue: fakeCatalogue });
+    expect(result.language).toBe("en");
+  });
+
   it("garde le texte brut si la réponse finale n'est pas du JSON", async () => {
     const api = scripted(message([text("Bonjour !")], "end_turn"));
     const result = await runSommelierTurn([], "Salut", { createMessage: api.createMessage, catalogue: fakeCatalogue });

@@ -9,6 +9,10 @@ import { publicProcedure, router } from "./trpc.ts";
 /** Au-delà, on demande d'ouvrir une nouvelle conversation (coût et taille du contexte). */
 const MAX_MESSAGES_PER_CONVERSATION = 150;
 
+/** Environ 3 Mo d'audio : largement assez pour 30 secondes de dictée. */
+const MAX_AUDIO_BASE64 = 4_000_000;
+const MIN_AUDIO_BYTES = 1_000;
+
 /** Un seul tour à la fois par conversation, sinon deux tours s'entremêleraient dans l'historique. */
 const inFlight = new Set<string>();
 
@@ -16,6 +20,38 @@ export const appRouter = router({
   health: publicProcedure.query(() => ({ ok: true })),
 
   styles: publicProcedure.query(({ ctx }) => ctx.catalogue.listStyles()),
+
+  voice: router({
+    /** Audio enregistré par le navigateur (base64) → texte. */
+    transcribe: publicProcedure
+      .input(
+        z.object({
+          audio: z.string().min(1).max(MAX_AUDIO_BASE64),
+          mimeType: z.string().max(100),
+          /** Langue du téléphone (« fr », « en »…), transmise à Whisper. */
+          language: z
+            .string()
+            .regex(/^[a-z]{2}$/)
+            .optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (!ctx.transcribe) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "Dictée indisponible : ajoutez GROQ_API_KEY dans le fichier .env du serveur.",
+          });
+        }
+        const audio = Buffer.from(input.audio, "base64");
+        if (audio.length < MIN_AUDIO_BYTES) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Enregistrement trop court." });
+        }
+        const started = Date.now();
+        const text = await ctx.transcribe(audio, input.mimeType, input.language).catch(toTRPCError);
+        console.log(JSON.stringify({ event: "transcription", bytes: audio.length, mimeType: input.mimeType, ms: Date.now() - started, chars: text.length }));
+        return { text };
+      }),
+  }),
 
   chat: router({
     send: publicProcedure
@@ -60,7 +96,7 @@ export const appRouter = router({
               usage: turn.usage,
             }),
           );
-          return { conversationId, reply: turn.reply, beers: turn.beers };
+          return { conversationId, reply: turn.reply, language: turn.language, beers: turn.beers };
         } finally {
           inFlight.delete(conversationId);
         }

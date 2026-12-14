@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Types, tests et build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Même image que docker-compose.yml : le test d'intégration de l'API tourne sur un vrai Postgres.
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: mousse
+          POSTGRES_PASSWORD: mousse
+          POSTGRES_DB: ptite_mousse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mousse -d ptite_mousse"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      DATABASE_URL: postgres://mousse:mousse@localhost:5432/ptite_mousse
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Version de pnpm lue dans le champ packageManager du package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Migrations et catalogue de démo
+        run: pnpm db:migrate && pnpm db:seed
+
+      - run: pnpm typecheck
+
+      # Gratuit : faux LLM pour l'agent, vrai Postgres pour l'API. Les évals (vrai modèle) ne tournent pas ici.
+      - run: pnpm test
+
+      - name: Build du front
+        run: pnpm --filter @ptite-mousse/web build
