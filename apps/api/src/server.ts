@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createLlmCaller, type Effort } from "@ptite-mousse/agent";
 import { createCatalogue, createConversationStore, createDb } from "@ptite-mousse/db";
+import { createLocalEmbedder } from "@ptite-mousse/embeddings";
 import { createHTTPServer } from "@trpc/server/adapters/standalone";
 import { appRouter } from "./router.ts";
 import { createGroqTranscriber } from "./transcribe.ts";
@@ -9,7 +10,16 @@ const port = Number(process.env.API_PORT ?? 3001);
 const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:5173";
 
 const { db, close } = createDb();
-const catalogue = createCatalogue(db);
+// Recherche sémantique (pgvector) : modèle d'embeddings local, chargé en arrière-plan au démarrage.
+const embedder = createLocalEmbedder();
+const catalogue = createCatalogue(db, {
+  embedQuery: embedder.embedQuery,
+  onEmbeddingError: (err) => console.error("[embeddings] indisponible, recherche plein texte seule :", err),
+});
+void embedder
+  .warmUp()
+  .then(() => console.log("Recherche sémantique : modèle d'embeddings chargé"))
+  .catch((err) => console.error("[embeddings] chargement impossible :", err));
 const store = createConversationStore(db);
 const { provider, model, createMessage } = createLlmCaller();
 const effort = (process.env.SOMMELIER_EFFORT || undefined) as Effort | undefined;

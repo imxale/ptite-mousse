@@ -13,6 +13,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import Groq from "groq-sdk";
 import { createLlmCaller, runSommelierTurn, type Effort, type TurnResult } from "@ptite-mousse/agent";
 import { createCatalogue, createDb } from "@ptite-mousse/db";
+import { createLocalEmbedder } from "@ptite-mousse/embeddings";
 import { CASES } from "./cases.ts";
 import { estimateCostUsd, scoreTurn, type Check } from "./score.ts";
 
@@ -26,7 +27,11 @@ if (!cases.length) throw new Error(`Cas inconnu : ${values.case}`);
 const { provider, model, createMessage } = createLlmCaller();
 const effort = (process.env.SOMMELIER_EFFORT || undefined) as Effort | undefined;
 const { db, close } = createDb();
-const catalogue = createCatalogue(db);
+// Même recherche que l'API : hybride plein texte + sémantique.
+const catalogue = createCatalogue(db, {
+  embedQuery: createLocalEmbedder().embedQuery,
+  onEmbeddingError: (err) => console.error("[embeddings] indisponible :", err),
+});
 
 interface Run {
   caseId: string;

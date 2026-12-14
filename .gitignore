@@ -6,3 +6,4 @@ dist/
 evals/results/
 .DS_Store
 *.log
+.cache/

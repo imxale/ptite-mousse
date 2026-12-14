@@ -15,6 +15,13 @@
       "when": 1797263889797,
       "tag": "0001_beer_slug",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797287584932,
+      "tag": "0002_beer_embedding",
+      "breakpoints": true
     }
   ]
 }

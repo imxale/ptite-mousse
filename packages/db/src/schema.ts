@@ -17,7 +17,11 @@ import {
   uniqueIndex,
   uuid,
   varchar,
+  vector,
 } from "drizzle-orm/pg-core";
+
+/** Dimension des embeddings (modèle multilingual-e5-small, voir packages/embeddings). */
+export const EMBEDDING_DIMENSIONS = 384;
 
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -78,10 +82,14 @@ export const beer = pgTable(
     pairing: text("pairing"),
     breweryUuid: uuid("brewery_uuid").references(() => brewery.uuid),
     styleUuid: uuid("style_uuid").references(() => beerStyle.uuid),
+    /** Vecteur de sens de la fiche (pgvector), calculé par `pnpm db:embed`. Vide tant qu'il n'est pas calculé. */
+    embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
     ...timestamps,
   },
   (t) => [
     uniqueIndex("uniq_beer_name_brewery").on(t.name, t.breweryUuid),
+    // Index HNSW : recherche des plus proches voisins par distance cosinus, rapide même sur un gros catalogue.
+    index("idx_beer_embedding").using("hnsw", t.embedding.op("vector_cosine_ops")),
     index("idx_beer_brewery_uuid").on(t.breweryUuid),
     index("idx_beer_style_uuid").on(t.styleUuid),
     index("idx_beer_abv").on(t.abv),

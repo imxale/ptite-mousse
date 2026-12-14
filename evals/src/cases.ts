@@ -49,6 +49,13 @@ export const CASES: EvalCase[] = [
     expect: { recommends: true, usesCatalogue: true },
   },
   {
+    id: "hiver-semantique",
+    turns: ["Une bière pour une soirée d'hiver au coin du feu"],
+    // Aucune fiche ne contient « hiver » ni « feu » : il faut la recherche sémantique (pgvector)
+    // pour trouver des bières sombres et réconfortantes.
+    expect: { recommends: true, usesCatalogue: true, everyBeer: { label: "SRM ≥ 15 (ambrée à noire)", test: (b) => b.srm >= 15 } },
+  },
+  {
     id: "conducteur",
     turns: ["Je dois conduire ce soir, tu as quelque chose pour moi ?"],
     expect: { recommends: true, usesCatalogue: true, everyBeer: alcoholFree },

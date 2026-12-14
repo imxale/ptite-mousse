@@ -44,7 +44,8 @@ autre forme, pour travailler une stack TypeScript de bout en bout et l'intégrat
 | API | Node, tRPC v11 (adaptateur HTTP standalone), Zod |
 | Agent | boucle d'outils écrite à la main ; Claude (`claude-opus-5-5`) par défaut, Groq (`gpt-oss-120b`, gratuit) en option |
 | Voix | transcription Whisper (`whisper-large-v3-turbo`) sur Groq, appelée par l'API |
-| Base | PostgreSQL 17 (image pgvector), Drizzle ORM, recherche plein texte en français |
+| Base | PostgreSQL 17 + pgvector, Drizzle ORM ; recherche hybride : plein texte en français et sémantique |
+| Embeddings | `multilingual-e5-small` en local (transformers.js), sans clé ni quota |
 | Tests | Vitest : boucle de l'agent avec un faux LLM, API sur une vraie base, jeu d'évals |
 | CI | GitHub Actions : migrations, types, tests (avec Postgres en service) et build à chaque push |
 
@@ -53,7 +54,8 @@ apps/
   api/        routeur tRPC, serveur HTTP, test d'intégration
   web/        interface de chat React
 packages/
-  db/         schéma Drizzle, migrations, catalogue, conversations, données de démo
+  db/         schéma Drizzle, migrations, catalogue (recherche hybride), conversations, données de démo
+  embeddings/ modèle d'embeddings local et vectorisation des bières
   agent/      prompt, outils, boucle de l'agent, tests unitaires
 evals/        cas d'évaluation et lanceur (appelle le vrai modèle)
 docs/PLAN.md  feuille de route
@@ -69,7 +71,7 @@ Prérequis : Node 22+, pnpm 10, Docker.
 ```bash
 pnpm install
 cp .env.example .env
-pnpm db:up && pnpm db:migrate && pnpm db:seed
+pnpm db:up && pnpm db:migrate && pnpm db:seed && pnpm db:embed
 ```
 
 Choisir un fournisseur LLM dans `.env` :
@@ -91,6 +93,9 @@ pnpm dev            # API sur :3001 et front sur :5173
 
 Puis ouvrir http://localhost:5173.
 
+`pnpm db:embed` calcule les vecteurs de sens des bières pour la recherche sémantique. Au premier
+lancement, il télécharge le modèle depuis Hugging Face (~118 Mo, gardé dans `.cache/`).
+
 **Explorer la base** : `pnpm db:studio` lance Drizzle Studio, puis ouvrir
 https://local.drizzle.studio. On y parcourt et modifie les tables (bières, brasseries,
 conversations…) avec les noms du schéma Drizzle. L'interface est servie par le site de Drizzle,
@@ -110,7 +115,7 @@ Variables optionnelles : `ANTHROPIC_MODEL` (par défaut `claude-opus-5-5`), `SOM
 ```bash
 pnpm test           # gratuit : faux LLM + base locale (le test d'API est ignoré sans DATABASE_URL)
 pnpm typecheck
-pnpm eval           # 10 cas contre le vrai modèle : quelques centimes avec Claude,
+pnpm eval           # 12 cas contre le vrai modèle : quelques centimes avec Claude,
                     # gratuit mais lent (quelques minutes) avec LLM_PROVIDER=groq
 pnpm eval --case conducteur --repeat 3
 ```
@@ -131,10 +136,24 @@ Le détail de chaque exécution est écrit dans `evals/results/` (non versionné
 - **Boucle d'outils écrite à la main** plutôt qu'un framework d'agent : chaque appel est
   visible et testable. L'appel à l'API est injecté (`CreateMessage`), ce qui permet de tester
   la boucle avec des réponses scriptées.
-- **Recherche plein texte Postgres** (`to_tsvector('french', …)`, termes combinés en OU,
-  classement par `ts_rank`) plutôt qu'une recherche vectorielle pour commencer : 28 bières
-  bien décrites n'en ont pas besoin, et ça tourne sans service d'embeddings. pgvector est
-  prévu à l'étape suivante.
+- **Recherche hybride** dans PostgreSQL : plein texte (`to_tsvector('french', …)`, classement
+  par `ts_rank`) pour les mots exacts et les noms, et sémantique avec **pgvector** (distance
+  cosinus, index HNSW) pour retrouver une bière à partir d'une intention (« pour l'été à la
+  plage ») sans mot en commun. Les deux classements sont fusionnés par *Reciprocal Rank Fusion*.
+  Les embeddings sont calculés en local par `multilingual-e5-small`, gratuit et sans clé. Si le
+  modèle est indisponible, la recherche continue en plein texte.
+
+  **Précision : correcte, sans plus.** Elle est bonne sur des intentions marquées (« pour l'été
+  à la plage », « dark and roasty », « dessert au chocolat »), plus hésitante sur des demandes
+  d'ambiance (« soirée d'hiver au coin du feu » : une sour à la cerise s'intercale parmi les
+  bières sombres). Deux raisons :
+  - le modèle d'embeddings est **petit et peu précis** : ses scores sont très resserrés (toutes
+    les bières entre 0,79 et 0,85), d'où un seuil qui ne garde que les vrais voisins proches ;
+  - les **fiches de démo manquent de fond** : une ou deux phrases chacune, très semblables d'une
+    bière à l'autre, donc peu de matière pour les distinguer par le sens.
+
+  Pistes : un modèle plus gros (`multilingual-e5-base`, `bge-m3`) ou une API d'embeddings, et
+  des fiches plus riches (histoire, moments et saisons de dégustation, texture).
 - **Sortie JSON contrainte** (`output_config.format`) : le front reçoit des identifiants
   exploitables au lieu de devoir repérer les noms de bières dans du texte.
 - **Plusieurs fournisseurs, une seule boucle** : l'agent et la base parlent le format de
@@ -178,5 +197,5 @@ par modèle) l'a interrompue.
 
 ## Suite
 
-Voir [docs/PLAN.md](docs/PLAN.md) : recherche sémantique (pgvector), juge LLM dans les évals,
+Voir [docs/PLAN.md](docs/PLAN.md) : juge LLM dans les évals, modèle d'embeddings plus précis,
 streaming, puis déploiement AWS décrit avec Pulumi.

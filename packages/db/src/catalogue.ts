@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, cosineDistance, eq, gte, inArray, isNotNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Db } from "./client.ts";
 import { beer, beerCategory, beerStyle, brewery } from "./schema.ts";
 
@@ -55,6 +55,35 @@ export interface Catalogue {
 
 const SLUG_RE = /^[a-z0-9-]{1,80}$/;
 
+export interface CatalogueOptions {
+  /** Calcule le vecteur de sens d'une question. Absent : recherche plein texte seule. */
+  embedQuery?: (text: string) => Promise<number[]>;
+  /** Appelée si le modèle d'embeddings échoue ; la recherche continue en plein texte. */
+  onEmbeddingError?: (err: unknown) => void;
+}
+
+/**
+ * Écart de distance cosinus toléré par rapport à la meilleure bière pour rester dans le classement
+ * sémantique. Le modèle donne des scores très resserrés (0,79 à 0,85 sur ce catalogue) : sans ce
+ * seuil, presque tout le catalogue passerait pour « proche », et la moindre correspondance plein
+ * texte fortuite (« and » dans « fish and chips ») recevrait aussi un bonus sémantique.
+ */
+export const SEMANTIC_MARGIN = 0.02;
+
+/**
+ * Fusion de classements (Reciprocal Rank Fusion) : chaque liste donne 1 / (k + rang) à ses
+ * éléments, on additionne. Une bière bien placée dans les deux listes passe devant, sans avoir à
+ * comparer des scores d'échelles différentes (rang plein texte contre distance cosinus).
+ * À score égal, l'ordre des listes départage : la première passe devant.
+ */
+export function reciprocalRankFusion(rankings: string[][], k = 60): string[] {
+  const scores = new Map<string, number>();
+  for (const ranking of rankings) {
+    ranking.forEach((id, rank) => scores.set(id, (scores.get(id) ?? 0) + 1 / (k + rank + 1)));
+  }
+  return [...scores.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
+}
+
 /** Document plein texte : nom (poids A), style + arômes (B), description + accords (C). */
 const searchDocument = sql`(
   setweight(to_tsvector('french', ${beer.name}), 'A') ||
@@ -89,7 +118,7 @@ const summaryColumns = {
   flavors: beer.flavors,
 };
 
-export function createCatalogue(db: Db): Catalogue {
+export function createCatalogue(db: Db, options: CatalogueOptions = {}): Catalogue {
   const base = () =>
     db
       .select(summaryColumns)
@@ -110,17 +139,55 @@ export function createCatalogue(db: Db): Catalogue {
       if (f.srmMin !== undefined) where.push(gte(beer.srm, f.srmMin));
       if (f.srmMax !== undefined) where.push(lte(beer.srm, f.srmMax));
 
-      const q = f.query ? toOrQuery(f.query) : "";
-      const tsQuery = sql`websearch_to_tsquery('french', ${q})`;
-      if (q) where.push(sql`${searchDocument} @@ ${tsQuery}`);
-
       const limit = Math.min(Math.max(f.limit ?? 8, 1), 20);
-      const query = base()
-        .where(where.length ? and(...where) : undefined)
-        .limit(limit);
-      return q
-        ? query.orderBy(sql`ts_rank(${searchDocument}, ${tsQuery}) desc`, asc(beer.name))
-        : query.orderBy(asc(beer.name));
+      const whereAll = (...extra: SQL[]) => (where.length || extra.length ? and(...where, ...extra) : undefined);
+
+      // Sans mots libres : filtres seuls, par ordre alphabétique.
+      if (!f.query?.trim()) return base().where(whereAll()).orderBy(asc(beer.name)).limit(limit);
+
+      // Recherche hybride : deux classements, fusionnés.
+      const candidates = Math.max(limit * 3, 20);
+
+      // 1. Plein texte : les mots de la question (« agrumes », « galette »), en français.
+      const q = toOrQuery(f.query);
+      const tsQuery = sql`websearch_to_tsquery('french', ${q})`;
+      const lexical = q
+        ? base()
+            .where(whereAll(sql`${searchDocument} @@ ${tsQuery}`))
+            .orderBy(sql`ts_rank(${searchDocument}, ${tsQuery}) desc`, asc(beer.name))
+            .limit(candidates)
+        : Promise.resolve([]);
+
+      // 2. Sémantique (pgvector) : le sens de la question (« pour l'hiver au coin du feu »),
+      //    même sans mot en commun avec les fiches.
+      let semantic: BeerSummary[] = [];
+      if (options.embedQuery) {
+        try {
+          const vector = await options.embedQuery(f.query);
+          const distance = cosineDistance(beer.embedding, vector);
+          const nearest = await db
+            .select({ ...summaryColumns, distance: sql<number>`${distance}` })
+            .from(beer)
+            .leftJoin(brewery, eq(beer.breweryUuid, brewery.uuid))
+            .leftJoin(beerStyle, eq(beer.styleUuid, beerStyle.uuid))
+            .leftJoin(beerCategory, eq(beerStyle.categoryUuid, beerCategory.uuid))
+            .where(whereAll(isNotNull(beer.embedding)))
+            .orderBy(distance)
+            .limit(candidates);
+          const best = nearest[0]?.distance ?? 0;
+          semantic = nearest.filter((row) => row.distance <= best + SEMANTIC_MARGIN).map(({ distance: _, ...row }) => row);
+        } catch (err) {
+          options.onEmbeddingError?.(err);
+        }
+      }
+
+      const lexicalRows = await lexical;
+      if (!semantic.length) return lexicalRows.slice(0, limit);
+      const byId = new Map([...lexicalRows, ...semantic].map((row) => [row.id, row]));
+      // Sémantique en premier : en cas d'égalité, il l'emporte sur une correspondance de mot fortuite.
+      return reciprocalRankFusion([semantic.map((r) => r.id), lexicalRows.map((r) => r.id)])
+        .slice(0, limit)
+        .map((id) => byId.get(id)!);
     },
 
     async getBeers(ids) {

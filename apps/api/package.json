@@ -16,6 +16,7 @@
     "@anthropic-ai/sdk": "^1.20.0",
     "@ptite-mousse/agent": "workspace:*",
     "@ptite-mousse/db": "workspace:*",
+    "@ptite-mousse/embeddings": "workspace:*",
     "@trpc/server": "^11.36.15",
     "groq-sdk": "^1.6.0",
     "zod": "^4.6.7"

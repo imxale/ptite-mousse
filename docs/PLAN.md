@@ -19,7 +19,8 @@ agent conversationnel « sommelier », sur une stack proche de celle d'Ask Mona.
 
 ## Étape 2 — qualité de l'agent
 
-- Recherche sémantique avec pgvector (embeddings Voyage ou modèle local) en plus du plein texte.
+- Modèle d'embeddings plus précis (e5-base, bge-m3, ou une API comme Voyage) : le petit modèle
+  local discrimine mal sur un catalogue de bières très homogène.
 - Évals : agrandir le jeu de cas, ajouter un juge LLM pour le ton et la pertinence.
 - Réponses en streaming (abonnements tRPC).
 
@@ -34,3 +35,4 @@ agent conversationnel « sommelier », sur une stack proche de celle d'Ask Mona.
 - CI GitHub Actions (migrations, types, tests avec Postgres, build).
 - Mode vocal : dictée enregistrée et transcrite par Whisper (Groq), lecture des réponses (speechSynthesis).
 - Groq comme fournisseur gratuit, en plus de Claude.
+- Recherche hybride : plein texte + sémantique (pgvector, embeddings locaux multilingual-e5-small).
