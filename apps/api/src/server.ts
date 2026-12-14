@@ -1,0 +1,43 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { createLlmCaller, type Effort } from "@ptite-mousse/agent";
+import { createCatalogue, createConversationStore, createDb } from "@ptite-mousse/db";
+import { createHTTPServer } from "@trpc/server/adapters/standalone";
+import { appRouter } from "./router.ts";
+
+const port = Number(process.env.API_PORT ?? 3001);
+const webOrigin = process.env.WEB_ORIGIN ?? "http://localhost:5173";
+
+const { db, close } = createDb();
+const catalogue = createCatalogue(db);
+const store = createConversationStore(db);
+const { provider, model, createMessage } = createLlmCaller();
+const effort = (process.env.SOMMELIER_EFFORT || undefined) as Effort | undefined;
+
+function cors(req: IncomingMessage, res: ServerResponse, next: () => void) {
+  res.setHeader("Access-Control-Allow-Origin", webOrigin);
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "content-type, trpc-accept");
+  if (req.method === "OPTIONS") {
+    res.writeHead(204).end();
+    return;
+  }
+  next();
+}
+
+const server = createHTTPServer({
+  router: appRouter,
+  middleware: cors,
+  createContext: () => ({ catalogue, store, createMessage, model, effort }),
+  onError: ({ path, error }) =>
+    console.error(`[trpc] ${path ?? "?"} : ${error.message}`, error.cause ? `\n  cause : ${String(error.cause)}` : ""),
+});
+
+server.listen(port);
+console.log(`API tRPC prête sur http://localhost:${port} (LLM : ${provider}, ${model})`);
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    server.close();
+    void close().then(() => process.exit(0));
+  });
+}

@@ -1,0 +1,19 @@
+{
+  "name": "ptite-mousse",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.33.0",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "db:up": "docker compose up -d db",
+    "db:generate": "pnpm --filter @ptite-mousse/db generate",
+    "db:migrate": "pnpm --filter @ptite-mousse/db migrate",
+    "db:seed": "pnpm --filter @ptite-mousse/db seed",
+    "dev:api": "pnpm --filter @ptite-mousse/api dev",
+    "dev:web": "pnpm --filter @ptite-mousse/web dev",
+    "dev": "pnpm --parallel --filter @ptite-mousse/api --filter @ptite-mousse/web dev",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "eval": "pnpm --filter @ptite-mousse/evals eval"
+  }
+}

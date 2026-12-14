@@ -1,0 +1,18 @@
+services:
+  db:
+    # Image Postgres 17 avec l'extension pgvector déjà installée (prévue pour l'étape 2).
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: mousse
+      POSTGRES_PASSWORD: mousse
+      POSTGRES_DB: ptite_mousse
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mousse -d ptite_mousse"]
+      interval: 2s
+      retries: 20
+volumes:
+  pgdata:
